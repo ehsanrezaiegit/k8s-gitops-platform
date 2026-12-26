@@ -1,0 +1,42 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: zero-trust-workload-guardrails
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: require-image-digest
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+                - Deployment
+                - Rollout
+      validate:
+        message: "Images must reference an immutable @sha256 digest."
+        pattern:
+          spec:
+            containers:
+              - image: "*@sha256:*"
+    - name: require-non-root-and-limits
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+                - Deployment
+                - Rollout
+      validate:
+        message: "Containers must run as non-root and define CPU/Memory limits."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  allowPrivilegeEscalation: false
+                  runAsNonRoot: true
+                resources:
+                  limits:
+                    cpu: "?*"
+                    memory: "?*"

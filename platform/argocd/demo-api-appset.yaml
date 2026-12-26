@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: demo-api-envs
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - env: dev
+            path: apps/demo-api/overlays/dev
+            namespace: workloads
+          - env: staging
+            path: apps/demo-api/overlays/staging
+            namespace: workloads
+  template:
+    metadata:
+      name: "demo-api-{{env}}"
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/ehsanrezaiegit/k8s-gitops-platform.git
+        targetRevision: main
+        path: "{{path}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{namespace}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=false
