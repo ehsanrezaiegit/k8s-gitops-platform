@@ -14,7 +14,7 @@ spec:
       matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: NotIn
-          values: ["kube-system", "kyverno", "argocd", "monitoring"]
+          values: ["kube-system", "kyverno", "argocd", "argo-rollouts", "monitoring"]
   validations:
     - expression: >-
         object.spec.containers.all(c, c.image.contains('@sha256:'))
