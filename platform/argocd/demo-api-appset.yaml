@@ -5,29 +5,29 @@ metadata:
   namespace: argocd
 spec:
   generators:
-    - list:
-        elements:
-          - env: dev
-            path: apps/demo-api/overlays/dev
-            namespace: workloads
-          - env: staging
-            path: apps/demo-api/overlays/staging
-            namespace: workloads
+  - list:
+      elements:
+      - env: dev
+        path: apps/demo-api/overlays/dev
+        namespace: workloads
+      - env: staging
+        path: apps/demo-api/overlays/staging
+        namespace: workloads-staging
   template:
     metadata:
-      name: "demo-api-{{env}}"
+      name: demo-api-{{env}}
     spec:
       project: default
       source:
         repoURL: https://github.com/ehsanrezaiegit/k8s-gitops-platform.git
         targetRevision: main
-        path: "{{path}}"
+        path: '{{path}}'
       destination:
         server: https://kubernetes.default.svc
-        namespace: "{{namespace}}"
+        namespace: '{{namespace}}'
       syncPolicy:
         automated:
           prune: true
           selfHeal: true
         syncOptions:
-          - CreateNamespace=false
+        - CreateNamespace=false
