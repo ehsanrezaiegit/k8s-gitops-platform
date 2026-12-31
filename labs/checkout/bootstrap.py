@@ -52,7 +52,7 @@ def split_bundle(bundle):
         if doc.strip():
             target = crds if re.search(r"^kind: CustomResourceDefinition$", doc, re.M) else rest
             target.append(doc)
-    if len(crds) != 4 or not rest:
+    if not crds or not rest:
         raise SystemExit("Unexpected Argo release layout")
     return crds, "\n---\n".join(rest)
 

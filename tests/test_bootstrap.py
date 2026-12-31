@@ -18,8 +18,8 @@ class BootstrapTests(TestCase):
 
     def test_paced_documents_preserve_indented_examples(self):
         crd = "kind: CustomResourceDefinition\nschema: |\n  ---\n  sample\n"
-        crds, rest = bootstrap.split_bundle(("---\n" + crd) * 4 + "---\nkind: Deployment\n")
-        self.assertEqual([doc.strip() for doc in crds], [crd.strip()] * 4)
+        crds, rest = bootstrap.split_bundle(("---\n" + crd) * 5 + "---\nkind: Deployment\n")
+        self.assertEqual([doc.strip() for doc in crds], [crd.strip()] * 5)
         self.assertEqual(rest.strip(), "kind: Deployment")
         with self.assertRaises(SystemExit):
             bootstrap.split_bundle(crd)

@@ -36,7 +36,7 @@ The first run downloads container images and a checksum-verified Argo Rollouts m
 
 ### On a busy WSL2 host
 
-The runner allows five minutes for the kind node to become Ready. It then requires three consecutive successful `/readyz` checks before installation. It applies the four Argo CRDs individually, checking API readiness between writes. For transient connection or etcd errors, it makes up to three attempts per setup write. These retries never change an AnalysisRun decision.
+The runner allows five minutes for the kind node to become Ready. It then requires three consecutive successful `/readyz` checks before installation. It applies the Argo CRDs individually, checking API readiness between writes. For transient connection or etcd errors, it makes up to three attempts per setup write. These retries never change an AnalysisRun decision.
 
 To keep the diagnostics after the temporary cluster is removed, run in Bash with `set -o pipefail` and `make drill 2>&1 | tee "$HOME/canary-drill.log"`. If setup fails, look for the **first** error and the node diagnostics. Check memory pressure, disk space and control-plane restarts. On resource-constrained systems, check `free -h` and `docker stats --no-stream` before retrying.
 
