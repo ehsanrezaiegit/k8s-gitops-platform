@@ -52,7 +52,14 @@ def stable(expected=None):
     selector = get("service/demo-api")["spec"]["selector"]
     if selector.get("rollouts-pod-template-hash") != revision:
         return None
-    return revision if probe_code(revision, 200) else None
+    if not probe_code(revision, 200):
+        return None
+    # Exercise the stable Service as well as the individual discovered Pods.
+    url = "/api/v1/namespaces/checkout-drill/services/demo-api:http/proxy/checkout"
+    try:
+        return revision if kubectl("get", "--raw", url).strip() == "checkout" else None
+    except subprocess.CalledProcessError:
+        return None
 
 
 def analysis_for(revision):

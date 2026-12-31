@@ -52,3 +52,13 @@ class EvidenceTests(TestCase):
             with self.assertRaises(RuntimeError):
                 verify.kubectl("get", "pods")
             invoke.assert_not_called()
+
+    def test_abort_must_keep_checkout_reachable(self):
+        rollout = {"status": {"stableRS": "old", "abort": True, "availableReplicas": 2}}
+        service = {"spec": {"selector": {"rollouts-pod-template-hash": "old"}}}
+        for payload, expected in (("checkout", "old"), ("unavailable", None)):
+            with self.subTest(payload=payload), \
+                    patch.object(verify, "get", side_effect=[rollout, service]), \
+                    patch.object(verify, "probe_code", return_value=True), \
+                    patch.object(verify, "kubectl", return_value=payload):
+                self.assertEqual(verify.stable("old"), expected)
