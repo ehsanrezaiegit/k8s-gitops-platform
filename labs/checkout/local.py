@@ -1,4 +1,5 @@
 """Run the drill in a new namespace on the existing local kind gitops-lab."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -7,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import verify
+from . import cache, verify
 
 CLUSTER = "gitops-lab"
 CONTEXT = f"kind-{CLUSTER}"
@@ -48,11 +49,13 @@ def cleanup(namespace, uid):
     kube("wait", "--for=delete", f"namespace/{namespace}", "--timeout=120s", timeout=140)
 
 
-def run():
+def run(cached=False):
     print(f"Checking existing {CONTEXT} and Argo Rollouts", flush=True)
     preflight()
     namespace = "checkout-drill-" + secrets.token_hex(5)
     manifest = render(namespace)
+    if cached:
+        manifest = cache.prepare(manifest)
     print(f"Creating temporary namespace {namespace}", flush=True)
     # A name collision must stop the run before the cleanup block.
     uid = kube("create", "namespace", namespace, "-o", "jsonpath={.metadata.uid}").strip()
@@ -76,13 +79,16 @@ def run():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cached", action="store_true", help="Stage monitoring images from host Docker")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         config = Path(tmp) / "config"
         with config.open("xb") as output:
             subprocess.run(["kind", "get", "kubeconfig", "--name", CLUSTER],
                            stdout=output, check=True, timeout=30)
         os.environ["KUBECONFIG"] = str(config)
-        run()
+        run(cached=args.cached)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [isolated, existing]
+        mode: [isolated, existing, cached]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -45,7 +45,7 @@ jobs:
         if: matrix.mode == 'isolated'
         run: make drill
       - name: Prepare an existing lab on this ephemeral runner
-        if: matrix.mode == 'existing'
+        if: matrix.mode != 'isolated'
         run: |
           kind create cluster --config kind-single.yaml --name gitops-lab --wait 300s
           kubectl create namespace argo-rollouts
@@ -57,13 +57,15 @@ jobs:
           kubectl create namespace workloads
           kubectl create namespace workloads-staging
       - name: Run in a new namespace and verify existing namespaces survive
-        if: matrix.mode == 'existing'
+        if: matrix.mode != 'isolated'
         run: |
           snapshot() {
             kubectl get namespaces -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid' | sort
           }
           snapshot > "$RUNNER_TEMP/before"
-          KUBECONFIG="$RUNNER_TEMP/empty" make drill-local
+          target=drill-local
+          if [[ "${{ matrix.mode }}" == cached ]]; then target=drill-cached; fi
+          KUBECONFIG="$RUNNER_TEMP/empty" make "$target"
           snapshot > "$RUNNER_TEMP/after"
           diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
           kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=60s

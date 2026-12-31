@@ -42,11 +42,23 @@ If you already run **gitops-lab** with a healthy cluster-wide Argo Rollouts cont
 make drill-local
 ```
 
-This opt-in path uses `kind get kubeconfig --name gitops-lab` in a temporary directory. It checks the node, API, CRDs and Rollouts controller before creating a random `checkout-drill-<suffix>` namespace. Only the drill workloads, namespaced RBAC, synthetic probes and Prometheus run there. The gate and HTTP checks are identical in both modes. Existing admission policies still apply.
+This opt-in path uses `kind get kubeconfig --name gitops-lab` in a temporary directory. It checks the node, API, CRDs and Rollouts controller before creating a random `checkout-drill-<suffix>` namespace. Only the drill workloads, namespaced RBAC, synthetic probes and Prometheus run there. All modes use the same gate and HTTP checks. Existing admission policies still apply.
 
 The runner requests deletion of only its new namespace, with the original namespace UID as an API precondition. A creation conflict stops the run. The controller and cluster stay up. A hard interruption or loss of API connectivity can leave the temporary namespace behind. Review the printed name and UID before any manual cleanup.
 
 CI runs each mode on its own hosted runner. The existing-cluster job compares namespace names and UIDs before and after the drill and checks the controller again. It uses a fresh lab without Argo CD or Kyverno.
+
+### If the kind node times out pulling monitoring images
+
+Use the host Docker cache for a single-node, Linux AMD64 `gitops-lab` with Docker 28+ and containerd 2.x in kind.
+
+```bash
+make drill-cached
+```
+
+This runs the same tests and existing-cluster drill. Before creating the namespace it checks both observer images with the node runtime. For missing images it asks Docker on the host for the pinned digest, pulling only if necessary. Docker exports the AMD64 variant, and the runner imports it into the node's `k8s.io` containerd namespace. A platform manifest digest may differ from the multi-platform index. The runner uses the digest from the import and requires the node runtime to resolve that exact reference.
+
+Only the rendered Prometheus and Blackbox Exporter containers get `imagePullPolicy: Never`. The source manifests, admission policies, registry settings and NGINX image stay unchanged. Image caches persist after namespace cleanup. The host still needs network access for missing images, including the Docker image that runs promtool.
 
 ### Diagnosing startup issues
 

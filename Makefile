@@ -1,4 +1,4 @@
-.PHONY: test rules drill drill-local
+.PHONY: test rules drill drill-local drill-cached
 test:
 	python3 -B -m unittest discover -s tests -v
 	bash -n labs/checkout/run.sh
@@ -11,3 +11,6 @@ drill: test rules
 
 drill-local: test rules
 	python3 -B -u -m labs.checkout.local
+
+drill-cached: test rules
+	python3 -B -u -m labs.checkout.local --cached
