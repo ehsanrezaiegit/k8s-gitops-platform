@@ -9,6 +9,7 @@ tmp=$(mktemp -d)
 cluster="checkout-drill-$(python3 -c 'import secrets; print(secrets.token_hex(5))')"
 export KUBECONFIG="$tmp/config"
 export DRILL_CONTEXT="kind-$cluster"
+export DRILL_NAMESPACE=checkout-drill
 created=false
 stage=download
 

@@ -34,15 +34,29 @@ make drill
 
 The first run downloads container images and a checksum-verified Argo Rollouts manifest. The runner creates a temporary kubeconfig and a uniquely named single-node kind cluster, then deletes that cluster on exit. It leaves the existing GitOps cluster alone. Use `make test` for offline verifier tests or `make rules` for the Prometheus fixtures with Docker.
 
-### On a busy WSL2 host
+### Reuse an existing kind cluster on WSL2
 
-The runner allows five minutes for the kind node to become Ready. It then requires three consecutive successful `/readyz` checks before installation. It applies the Argo CRDs individually, checking API readiness between writes. For transient connection or etcd errors, it makes up to three attempts per setup write. These retries never change an AnalysisRun decision.
+If you already run **gitops-lab** with a healthy cluster-wide Argo Rollouts controller in the `argo-rollouts` namespace, run this from the same directory.
+
+```bash
+make drill-local
+```
+
+This opt-in path uses `kind get kubeconfig --name gitops-lab` in a temporary directory. It checks the node, API, CRDs and Rollouts controller before creating a random `checkout-drill-<suffix>` namespace. Only the drill workloads, namespaced RBAC, synthetic probes and Prometheus run there. The gate and HTTP checks are identical in both modes. Existing admission policies still apply.
+
+The runner requests deletion of only its new namespace, with the original namespace UID as an API precondition. A creation conflict stops the run. The controller and cluster stay up. A hard interruption or loss of API connectivity can leave the temporary namespace behind. Review the printed name and UID before any manual cleanup.
+
+CI runs each mode on its own hosted runner. The existing-cluster job compares namespace names and UIDs before and after the drill and checks the controller again. It uses a fresh lab without Argo CD or Kyverno.
+
+### Diagnosing startup issues
+
+In isolated mode, the runner allows five minutes for the kind node to become Ready. It then requires three consecutive successful `/readyz` checks before installation. It applies the Argo CRDs individually, checking API readiness between writes. For transient connection or etcd errors, it makes up to three attempts per setup write. These retries never change an AnalysisRun decision.
 
 To keep the diagnostics after the temporary cluster is removed, run in Bash with `set -o pipefail` and `make drill 2>&1 | tee "$HOME/canary-drill.log"`. If setup fails, look for the **first** error and the node diagnostics. Check memory pressure, disk space and control-plane restarts. On resource-constrained systems, check `free -h` and `docker stats --no-stream` before retrying.
 
 ### How the decision works
 
-- **Isolate the candidate.** The [lab overlay](labs/checkout/drill-patch.yaml) reuses the [demo-api base](apps/demo-api/base/) and passes the latest Pod template hash to an inline analysis. Prometheus discovers ready demo-api Pods only in `checkout-drill`. Stable responses cannot improve the candidate's score.
+- **Isolate the candidate.** The [lab overlay](labs/checkout/drill-patch.yaml) reuses the [demo-api base](apps/demo-api/base/) and passes the latest Pod template hash to an inline analysis. Prometheus discovers ready demo-api Pods only in the drill namespace. Stable responses cannot improve the candidate's score.
 - **Check the data.** The [recording rule](labs/checkout/rules.yml) takes a 20-second average of binary HTTP probe results collected every two seconds. It requires at least eight samples, a fresh probe and a working scrape. Missing data returns a sentinel of `-1` at the gate. Multiple results also block promotion.
 - **Make a decision.** After a 30-second warm-up, Argo checks every five seconds. Each of three checks must reach 99%. With roughly ten probes per window, even one failed probe matters. These windows overlap. This is a short synthetic release check, distinct from a long-term user-facing availability SLO.
 - **Recover.** An abort leaves the old revision stable. The drill submits a third, corrected Pod template and verifies that it becomes stable. In GitOps, correct or revert the desired state in Git. Argo Rollouts does not rewrite the repository.
@@ -58,7 +72,7 @@ The [ApplicationSet](platform/argocd/demo-api-appset.yaml) watches `main` and re
 
 The monitoring images and promtool are pinned by digest. The shared workload runs as UID 101 on port 8080 with a digest-pinned image, resource limits and a readiness probe. [Kyverno](platform/policies/kyverno-strict-baseline.yaml) checks Pod admission. The [default-deny policy](platform/policies/workloads-default-deny.yaml) targets `workloads` only and depends on a NetworkPolicy-capable CNI.
 
-The drill uses a separate cluster with Argo Rollouts, Prometheus and Blackbox Exporter. It does not install Argo CD or Kyverno or change either live overlay. The two replicas model a 50% **replica** split during analysis. Exact HTTP traffic weighting requires a traffic router. Checkout is a controlled HTTP fixture. No customer traffic or real payments are involved.
+The default `make drill` uses a separate cluster with Argo Rollouts, Prometheus and Blackbox Exporter. It does not install Argo CD or Kyverno or change either live overlay. The two replicas model a 50% **replica** split during analysis. Exact HTTP traffic weighting requires a traffic router. Checkout is a controlled HTTP fixture. No customer traffic or real payments are involved.
 
 ## Investigate a failed check
 

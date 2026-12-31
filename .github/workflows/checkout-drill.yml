@@ -19,6 +19,10 @@ concurrency:
 
 jobs:
   integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [isolated, existing]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -38,4 +42,28 @@ jobs:
           kubectl kustomize apps/demo-api/overlays/dev > /dev/null
           kubectl kustomize apps/demo-api/overlays/staging > /dev/null
       - name: Test rules, reject the regression and promote the fix
+        if: matrix.mode == 'isolated'
         run: make drill
+      - name: Prepare an existing lab on this ephemeral runner
+        if: matrix.mode == 'existing'
+        run: |
+          kind create cluster --config kind-single.yaml --name gitops-lab --wait 300s
+          kubectl create namespace argo-rollouts
+          curl -fsSL --retry 3 --max-time 90 https://github.com/argoproj/argo-rollouts/releases/download/v1.9.0/install.yaml -o "$RUNNER_TEMP/argo.yaml"
+          echo "6d23b368a668065958124c5670d7c94d8656034fe1b48f6af73b7aecaceea674  $RUNNER_TEMP/argo.yaml" | sha256sum --check
+          kubectl -n argo-rollouts apply --server-side -f "$RUNNER_TEMP/argo.yaml"
+          kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=300s
+          kubectl create namespace checkout-drill
+          kubectl create namespace workloads
+          kubectl create namespace workloads-staging
+      - name: Run in a new namespace and verify existing namespaces survive
+        if: matrix.mode == 'existing'
+        run: |
+          snapshot() {
+            kubectl get namespaces -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid' | sort
+          }
+          snapshot > "$RUNNER_TEMP/before"
+          KUBECONFIG="$RUNNER_TEMP/empty" make drill-local
+          snapshot > "$RUNNER_TEMP/after"
+          diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+          kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=60s

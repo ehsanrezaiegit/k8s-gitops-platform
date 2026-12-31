@@ -1,17 +1,29 @@
-"""Check both sides of the gate against the disposable cluster created by run.sh."""
+"""Check both sides of the gate in an isolated drill namespace."""
 import json
 import os
+import re
 import subprocess
 import time
 from urllib.parse import urlencode
 
 
+def is_local_namespace(name):
+    return re.fullmatch(r"checkout-drill-[0-9a-f]{10}", name) is not None
+
+
+def namespace():
+    return os.environ.get("DRILL_NAMESPACE", "checkout-drill")
+
+
 def kubectl(*args):
     context = os.environ["DRILL_CONTEXT"]
-    if not context.startswith("kind-checkout-drill-") or not os.environ.get("KUBECONFIG"):
-        raise RuntimeError("Run via make drill with an isolated kubeconfig")
+    ns = namespace()
+    isolated = re.fullmatch(r"kind-checkout-drill-[0-9a-f]{10}", context) and ns == "checkout-drill"
+    local = context == "kind-gitops-lab" and is_local_namespace(ns)
+    if not (isolated or local) or not os.environ.get("KUBECONFIG"):
+        raise RuntimeError("Expected an isolated drill context and namespace")
     return subprocess.check_output(
-        ["kubectl", "--context", context, "-n", "checkout-drill", "--request-timeout=10s", *args],
+        ["kubectl", "--context", context, "-n", ns, "--request-timeout=10s", *args],
         text=True,
     )
 
@@ -33,7 +45,7 @@ def wait(description, check, timeout=150):
 
 def probe_code(revision, code):
     query = 'probe_http_status_code{job="checkout",revision="' + revision + '"}'
-    url = "/api/v1/namespaces/checkout-drill/services/prometheus:http/proxy/api/v1/query?"
+    url = f"/api/v1/namespaces/{namespace()}/services/prometheus:http/proxy/api/v1/query?"
     response = json.loads(kubectl("get", "--raw", url + urlencode({"query": query})))
     values = response["data"]["result"]
     return bool(values) and all(float(s["value"][1]) == code for s in values)
@@ -55,7 +67,7 @@ def stable(expected=None):
     if not probe_code(revision, 200):
         return None
     # Exercise the stable Service as well as the individual discovered Pods.
-    url = "/api/v1/namespaces/checkout-drill/services/demo-api:http/proxy/checkout"
+    url = f"/api/v1/namespaces/{namespace()}/services/demo-api:http/proxy/checkout"
     try:
         return revision if kubectl("get", "--raw", url).strip() == "checkout" else None
     except subprocess.CalledProcessError:

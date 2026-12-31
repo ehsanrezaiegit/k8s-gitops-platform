@@ -1,4 +1,4 @@
-.PHONY: test rules drill
+.PHONY: test rules drill drill-local
 test:
 	python3 -B -m unittest discover -s tests -v
 	bash -n labs/checkout/run.sh
@@ -8,3 +8,6 @@ rules:
 
 drill: test rules
 	bash labs/checkout/run.sh
+
+drill-local: test rules
+	python3 -B -u -m labs.checkout.local
