@@ -26,13 +26,19 @@ flowchart TD
 
 ## Run it
 
-Use Linux or WSL2 with Docker running, kind, kubectl, Make, Python 3, Bash, curl and sha256sum. Run this command from the repository root.
+Use Linux or WSL2 with Docker running, kind, kubectl, Make, Python 3, Bash, curl, timeout and sha256sum. Run this command from the repository root.
 
 ```bash
 make drill
 ```
 
 The first run downloads container images and a checksum-verified Argo Rollouts manifest. The runner creates a temporary kubeconfig and a uniquely named single-node kind cluster, then deletes that cluster on exit. It leaves the existing GitOps cluster alone. Use `make test` for offline verifier tests or `make rules` for the Prometheus fixtures with Docker.
+
+### On a busy WSL2 host
+
+The runner allows five minutes for the kind node to become Ready. It then requires three consecutive successful `/readyz` checks before installation. It applies the four Argo CRDs individually, checking API readiness between writes. For transient connection or etcd errors, it makes up to three attempts per setup write. These retries never change an AnalysisRun decision.
+
+To keep the diagnostics after the temporary cluster is removed, run in Bash with `set -o pipefail` and `make drill 2>&1 | tee "$HOME/canary-drill.log"`. If setup fails, look for the **first** error and the node diagnostics. Check memory pressure, disk space and control-plane restarts. On resource-constrained systems, check `free -h` and `docker stats --no-stream` before retrying.
 
 ### How the decision works
 
