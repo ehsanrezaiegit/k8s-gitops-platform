@@ -1,0 +1,30 @@
+global:
+  scrape_interval: 2s
+  scrape_timeout: 1500ms
+  evaluation_interval: 2s
+rule_files: [rules.yml]
+scrape_configs:
+  - job_name: checkout
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [checkout-drill]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name, __meta_kubernetes_pod_ready]
+        action: keep
+        regex: 'demo-api;http;true'
+      - source_labels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
+        action: keep
+        regex: '.+'
+      - source_labels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
+        target_label: revision
+      - source_labels: [__address__]
+        target_label: __param_target
+        replacement: 'http://$1/checkout'
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: '127.0.0.1:9115'

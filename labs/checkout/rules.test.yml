@@ -1,0 +1,48 @@
+rule_files: [rules.yml]
+evaluation_interval: 2s
+tests:
+  - name: Checkout probes retain the revision and exclude sparse, stale and failed scrapes
+    interval: 2s
+    input_series:
+      - series: 'probe_success{job="checkout", revision="stable"}'
+        values: '1x10'
+      - series: 'up{job="checkout", revision="stable"}'
+        values: '1x10'
+      - series: 'probe_success{job="checkout", revision="bad"}'
+        values: '0x10'
+      - series: 'up{job="checkout", revision="bad"}'
+        values: '1x10'
+      - series: 'probe_success{job="checkout", revision="flaky"}'
+        values: '1x9 0'
+      - series: 'up{job="checkout", revision="flaky"}'
+        values: '1x10'
+      - series: 'probe_success{job="checkout", revision="sparse"}'
+        values: '_ _ _ _ 1x6'
+      - series: 'up{job="checkout", revision="sparse"}'
+        values: '1x10'
+      - series: 'probe_success{job="checkout", revision="lost"}'
+        values: '1x10'
+      - series: 'up{job="checkout", revision="lost"}'
+        values: '1x9 0'
+      - series: 'probe_success{job="checkout", revision="stale"}'
+        values: '1x7 _ _ _'
+      - series: 'up{job="checkout", revision="stale"}'
+        values: '1x10'
+    promql_expr_test:
+      - expr: demo:checkout_success:ratio20s
+        eval_time: 20s
+        exp_samples:
+          - labels: 'demo:checkout_success:ratio20s{job="checkout", revision="stable"}'
+            value: 1
+          - labels: 'demo:checkout_success:ratio20s{job="checkout", revision="bad"}'
+            value: 0
+          - labels: 'demo:checkout_success:ratio20s{job="checkout", revision="flaky"}'
+            value: 0.9
+      - expr: demo:checkout_success:ratio20s
+        eval_time: 12s
+        exp_samples: []
+      - expr: 'demo:checkout_success:ratio20s{revision="missing"} or on() vector(-1)'
+        eval_time: 20s
+        exp_samples:
+          - labels: '{}'
+            value: -1

@@ -1,0 +1,41 @@
+name: Checkout canary drill
+on:
+  pull_request:
+    paths:
+      - 'apps/demo-api/**'
+      - 'labs/checkout/**'
+      - 'tests/**'
+      - 'kind-single.yaml'
+      - 'Makefile'
+      - '.github/workflows/checkout-drill.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checkout-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install kind v0.31.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64 -o kind
+          echo "eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa  kind" | sha256sum --check
+          chmod +x kind
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Check both GitOps overlays render
+        run: |
+          kubectl kustomize apps/demo-api/overlays/dev > /dev/null
+          kubectl kustomize apps/demo-api/overlays/staging > /dev/null
+      - name: Test rules, reject the regression and promote the fix
+        run: make drill

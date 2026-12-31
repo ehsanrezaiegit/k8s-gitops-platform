@@ -1,0 +1,10 @@
+groups:
+  - name: checkout
+    rules:
+      # Preserve instance and revision. A failed scrape must never count as a 2xx.
+      - record: demo:checkout_success:ratio20s
+        expr: |
+          avg_over_time(probe_success{job="checkout"}[20s])
+          and (count_over_time(probe_success{job="checkout"}[20s]) >= 8)
+          and (time() - timestamp(probe_success{job="checkout"}) < 5)
+          and (up{job="checkout"} == 1)

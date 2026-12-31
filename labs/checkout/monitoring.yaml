@@ -1,0 +1,102 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: checkout-reader
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: checkout-reader
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: checkout-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: checkout-reader
+subjects:
+  - kind: ServiceAccount
+    name: checkout-reader
+    namespace: checkout-drill
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+spec:
+  selector:
+    app: checkout-observer
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-observer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: checkout-observer
+  template:
+    metadata:
+      labels:
+        app: checkout-observer
+    spec:
+      serviceAccountName: checkout-reader
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.5.1
+          args:
+            - --config.file=/config/prometheus.yml
+            - --storage.tsdb.path=/data
+            - --storage.tsdb.retention.time=1h
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: data, mountPath: /data}
+        - name: blackbox
+          image: prom/blackbox-exporter:v0.28.0
+          args:
+            - --config.file=/etc/blackbox_exporter/config.yml
+            - --web.listen-address=127.0.0.1:9115
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 150m, memory: 64Mi}
+      volumes:
+        - name: config
+          configMap:
+            name: probe-config
+        - name: data
+          emptyDir:
+            sizeLimit: 512Mi
