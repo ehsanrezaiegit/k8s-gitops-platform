@@ -1,0 +1,31 @@
+# Only the disposable lab mounts these HTTP fixtures.
+- op: add
+  path: /spec/template/metadata/labels/release
+  value: baseline
+- op: add
+  path: /spec/template/spec/automountServiceAccountToken
+  value: false
+- op: add
+  path: /spec/template/spec/volumes
+  value:
+    - name: checkout
+      configMap:
+        name: checkout-fixtures
+- op: add
+  path: /spec/template/spec/containers/0/volumeMounts
+  value:
+    - name: checkout
+      mountPath: /etc/nginx/conf.d/default.conf
+      subPath: ok.conf
+      readOnly: true
+- op: replace
+  path: /spec/strategy/canary/steps
+  value:
+    - setWeight: 50
+    - analysis:
+        templates:
+          - templateName: checkout-availability
+        args:
+          - name: revision
+            valueFrom:
+              podTemplateHashValue: Latest
