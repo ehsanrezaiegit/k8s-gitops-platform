@@ -64,4 +64,4 @@ stage=monitoring
 kubectl -n checkout-drill apply -k labs/checkout
 kubectl -n checkout-drill rollout status deployment/checkout-observer --timeout=300s
 stage=verification
-python3 labs/checkout/verify.py
+python3 -B -m labs.checkout.verify

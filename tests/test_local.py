@@ -36,6 +36,55 @@ class LocalTests(TestCase):
                 self.assertIn(f"/namespaces/{ns}/services/", c.args[0][-1])
 
     @patch("builtins.print")
+    @patch.object(verify.time, "sleep")
+    def test_baseline_proxy_timeout_rechecks_selector(self, sleep, output):
+        rollout = json.dumps({"status": {"stableRS": "r", "currentPodHash": "r",
+                                         "availableReplicas": 2, "phase": "Healthy"}})
+        service = json.dumps({"spec": {"selector": {"rollouts-pod-template-hash": "r"}}})
+        timeout = subprocess.CalledProcessError(
+            1, ["kubectl"], stderr="Unable to connect to the server: context deadline exceeded")
+        observed = json.dumps({"data": {"result": [{"value": [1, "200"]}]}})
+        responses = [rollout, service, timeout, rollout, service, observed, "checkout"]
+        with patch.object(subprocess, "check_output", side_effect=responses) as call:
+            self.assertEqual(verify.wait("baseline", verify.stable), "r")
+            self.assertEqual(call.call_args_list[:3], call.call_args_list[3:6])
+            self.assertIn("prometheus:http/proxy", call.call_args_list[2].args[0][-1])
+        sleep.assert_called_once_with(2)
+
+    @patch("builtins.print")
+    @patch.object(verify.time, "sleep")
+    def test_persistent_timeouts_never_count_as_an_http_result(self, sleep, output):
+        with patch.object(subprocess, "check_output",
+                          side_effect=subprocess.TimeoutExpired(["kubectl"], 20)) as call:
+            with self.assertRaises(verify.TransientReadError):
+                verify.wait("regression", lambda: verify.probe_code("r", 503))
+            self.assertEqual(call.call_count, 3)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 4])
+
+    @patch("builtins.print")
+    @patch.object(verify.time, "sleep")
+    def test_no_retry_after_polling_deadline(self, sleep, output):
+        with patch.object(verify.time, "monotonic", side_effect=[0, 0, 149]), \
+                patch.object(subprocess, "check_output",
+                             side_effect=subprocess.TimeoutExpired(["kubectl"], 20)):
+            with self.assertRaises(verify.TransientReadError):
+                verify.wait("baseline", verify.stable)
+        sleep.assert_not_called()
+
+    @patch("builtins.print")
+    @patch.object(verify.time, "sleep")
+    def test_permanent_read_errors_and_failed_patches_stop_immediately(self, sleep, output):
+        for verb, detail in [("get", "Error from server (Forbidden)"),
+                             ("patch", "context deadline exceeded")]:
+            error = subprocess.CalledProcessError(1, ["kubectl"], stderr=detail)
+            with self.subTest(verb=verb), patch.object(subprocess, "check_output",
+                                                       side_effect=error) as call:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    verify.wait("check", lambda: verify.kubectl(verb, "rollout/demo-api"))
+                call.assert_called_once()
+        sleep.assert_not_called()
+
+    @patch("builtins.print")
     @patch.object(local, "cleanup")
     @patch.object(local, "render", return_value="manifests")
     @patch.object(local, "preflight")

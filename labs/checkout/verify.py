@@ -3,8 +3,15 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from urllib.parse import urlencode
+
+from .bootstrap import TRANSIENT
+
+
+class TransientReadError(RuntimeError):
+    """A read failed before the verifier could evaluate the observation."""
 
 
 def is_local_namespace(name):
@@ -22,10 +29,20 @@ def kubectl(*args):
     local = context == "kind-gitops-lab" and is_local_namespace(ns)
     if not (isolated or local) or not os.environ.get("KUBECONFIG"):
         raise RuntimeError("Expected an isolated drill context and namespace")
-    return subprocess.check_output(
-        ["kubectl", "--context", context, "-n", ns, "--request-timeout=10s", *args],
-        text=True,
-    )
+    cmd = ["kubectl", "--context", context, "-n", ns, "--request-timeout=10s", *args]
+    try:
+        return subprocess.check_output(cmd, text=True, stderr=subprocess.PIPE, timeout=20)
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or "").strip()
+        if args[0] == "get" and TRANSIENT.search(detail):
+            raise TransientReadError(detail) from error
+        if detail:
+            print(detail, file=sys.stderr)
+        raise
+    except subprocess.TimeoutExpired as error:
+        if args[0] == "get":
+            raise TransientReadError("kubectl get exceeded 20s") from error
+        raise
 
 
 def get(kind):
@@ -35,8 +52,21 @@ def get(kind):
 def wait(description, check, timeout=150):
     print(f"Waiting for {description}", flush=True)
     deadline = time.monotonic() + timeout
+    retries = 0
     while time.monotonic() < deadline:
-        value = check()
+        try:
+            value = check()
+        except TransientReadError as error:
+            # Recheck the entire observation, including the stable selector.
+            # Never replay a patch or restart the polling deadline.
+            delay = 2 ** (retries + 1)
+            if retries >= 2 or time.monotonic() + delay >= deadline:
+                raise
+            retries += 1
+            print(f"{description}: {error}. Retrying read {retries}/2 in {delay}s.",
+                  file=sys.stderr, flush=True)
+            time.sleep(delay)
+            continue
         if value:
             return value
         time.sleep(2)
@@ -68,10 +98,7 @@ def stable(expected=None):
         return None
     # Exercise the stable Service as well as the individual discovered Pods.
     url = f"/api/v1/namespaces/{namespace()}/services/demo-api:http/proxy/checkout"
-    try:
-        return revision if kubectl("get", "--raw", url).strip() == "checkout" else None
-    except subprocess.CalledProcessError:
-        return None
+    return revision if kubectl("get", "--raw", url).strip() == "checkout" else None
 
 
 def analysis_for(revision):

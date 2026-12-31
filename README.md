@@ -78,6 +78,10 @@ In isolated mode, the runner allows five minutes for the kind node to become Rea
 
 To keep the diagnostics after the temporary cluster is removed, run in Bash with `set -o pipefail` and `make drill 2>&1 | tee "$HOME/canary-drill.log"`. If setup fails, look for the **first** error and the node diagnostics. Check memory pressure, disk space and control-plane restarts. On resource-constrained systems, check `free -h` and `docker stats --no-stream` before retrying.
 
+### If a verification read times out
+
+A WSL2 run of `make drill-cached` reproduced the three decisions above. On a repeat run, the API proxy timed out querying Prometheus during the baseline check, before any candidate was submitted. For transient `kubectl get` failures the verifier now repeats the entire observation up to twice per polling stage, after 2 and 4 seconds, within the original polling window. It rechecks the stable selector when verifying service continuity. Persistent errors stop the drill. Rollout patches run once, and the verifier never retries an Argo decision or treats a timeout as a measurement.
+
 ### How the decision works
 
 - **Isolate the candidate.** The [lab overlay](labs/checkout/drill-patch.yaml) reuses the [demo-api base](apps/demo-api/base/) and passes the latest Pod template hash to an inline analysis. Prometheus discovers ready demo-api Pods only in the drill namespace. Stable responses cannot improve the candidate's score.
