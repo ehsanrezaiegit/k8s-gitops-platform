@@ -56,9 +56,21 @@ Use the host Docker cache for a single-node, Linux AMD64 `gitops-lab` with Docke
 make drill-cached
 ```
 
-This runs the same tests and existing-cluster drill. Before creating the namespace it checks both observer images with the node runtime. For missing images it asks Docker on the host for the pinned digest, pulling only if necessary. Docker exports the AMD64 variant, and the runner imports it into the node's `k8s.io` containerd namespace. A platform manifest digest may differ from the multi-platform index. The runner uses the digest from the import and requires the node runtime to resolve that exact reference.
+This runs the same tests and existing-cluster drill. Before creating the namespace it checks both observer images with the node runtime. For missing images it checks the host Docker cache by digest. Prometheus still needs Docker Hub or a configured mirror on the first run. Docker exports the AMD64 variant, and the runner imports it into the node's `k8s.io` containerd namespace. A platform manifest digest may differ from the multi-platform index. The runner uses the digest from the import and requires the node runtime to resolve that exact reference.
 
 Only the rendered Prometheus and Blackbox Exporter containers get `imagePullPolicy: Never`. The source manifests, admission policies, registry settings and NGINX image stay unchanged. Image caches persist after namespace cleanup. The host still needs network access for missing images, including the Docker image that runs promtool.
+
+### When Docker Hub times out on Blackbox Exporter
+
+If the pinned Blackbox image is missing, `make drill-cached` obtains the [v0.28.0 Linux AMD64 release](https://github.com/prometheus/blackbox_exporter/releases/download/v0.28.0/blackbox_exporter-0.28.0.linux-amd64.tar.gz) from the upstream GitHub project. It checks the archive against the SHA-256 in [exporter.py](labs/checkout/exporter.py) before building a minimal [scratch image](labs/checkout/Dockerfile.blackbox) locally with networking disabled. The local image has its own digest and contains the official binary, configuration and notices. This HTTP-only drill needs no external CA bundle.
+
+The verified archive is cached under `~/.cache/checkout-drill/`. To use a previously downloaded copy, run
+
+```bash
+BLACKBOX_ARCHIVE="$HOME/Downloads/blackbox_exporter-0.28.0.linux-amd64.tar.gz" make drill-cached
+```
+
+The same checksum check applies to local files. The temporary namespace is created only after both observer images have been verified in kind.
 
 ### Diagnosing startup issues
 

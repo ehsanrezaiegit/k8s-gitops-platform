@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import time
 
+from . import exporter
+
 NODE = "gitops-lab-control-plane"
 IMAGES = {"prom/prometheus", "prom/blackbox-exporter"}
 PIN = re.compile(r"^( +)image: (prom/[a-z-]+):[\w.-]+@(sha256:[0-9a-f]{64})$", re.M)
@@ -39,7 +41,10 @@ def stage(name, digest):
     print(f"Checking pinned host image {source}")
     inspect = subprocess.run(["docker", "image", "inspect", source],
                              capture_output=True, timeout=45)
-    if inspect.returncode:
+    if inspect.returncode and name == "prom/blackbox-exporter":
+        source = exporter.build(digest)
+        repo = exporter.LOCAL_REPO
+    elif inspect.returncode:
         subprocess.run(["docker", "pull", source], check=True, timeout=600)
 
     # Export one native platform. Docker may emit a platform manifest instead
